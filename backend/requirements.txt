@@ -1,0 +1,18 @@
+fastapi
+uvicorn[standard]
+pydantic
+pydantic-settings
+python-multipart
+celery
+redis
+SQLAlchemy
+requests
+httpx
+tenacity
+
+# Local media + NLP
+faster-whisper
+pyannote.audio
+torch
+torchaudio
+
