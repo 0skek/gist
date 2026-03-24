@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gist — Database Viewer</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg: #0c0e14;
+      --surface: rgba(255, 255, 255, 0.04);
+      --surface-hover: rgba(255, 255, 255, 0.08);
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #e4e4e7;
+      --text-dim: #71717a;
+      --accent: #818cf8;
+      --accent-glow: rgba(129, 140, 248, 0.25);
+      --green: #34d399;
+      --yellow: #fbbf24;
+      --red: #f87171;
+      --blue: #60a5fa;
+      --radius: 16px;
+      --radius-sm: 10px;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      top: -30%;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 800px;
+      height: 800px;
+      background: radial-gradient(circle, rgba(129, 140, 248, 0.08) 0%, transparent 65%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 32px 24px;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 32px;
+    }
+    .header-left h1 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      background: linear-gradient(135deg, var(--accent), #c084fc);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .header-left p {
+      color: var(--text-dim);
+      margin-top: 4px;
+      font-size: 0.85rem;
+    }
+    .back-link {
+      color: var(--text-dim);
+      text-decoration: none;
+      font-size: 0.85rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      transition: all 0.2s;
+    }
+    .back-link:hover {
+      color: var(--text);
+      border-color: rgba(255,255,255,0.2);
+    }
+
+    /* Stats bar */
+    .stats-bar {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+    .stat-chip {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 16px;
+      font-size: 0.8rem;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .stat-chip .dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .dot-green { background: var(--green); }
+    .dot-blue { background: var(--blue); }
+    .dot-yellow { background: var(--yellow); }
+    .dot-red { background: var(--red); }
+
+    /* Table card */
+    .table-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      backdrop-filter: blur(24px);
+      overflow: hidden;
+      margin-bottom: 24px;
+    }
+    .table-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    .table-card-header h2 {
+      font-size: 0.95rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .table-card-header .row-count {
+      font-size: 0.75rem;
+      color: var(--text-dim);
+      background: rgba(255,255,255,0.06);
+      padding: 2px 8px;
+      border-radius: 4px;
+    }
+    .table-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    /* Data table */
+    .data-table-wrap {
+      overflow-x: auto;
+    }
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+    }
+    .data-table th {
+      text-align: left;
+      font-weight: 600;
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-dim);
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+      position: sticky;
+      top: 0;
+      background: rgba(17, 19, 24, 0.95);
+    }
+    .data-table td {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+      max-width: 280px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .data-table tr:last-child td { border-bottom: none; }
+    .data-table tr:hover td {
+      background: var(--surface-hover);
+    }
+
+    /* Cell types */
+    .cell-id {
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      font-size: 0.72rem;
+      color: var(--accent);
+      cursor: pointer;
+    }
+    .cell-id:hover { text-decoration: underline; }
+    .cell-path {
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      font-size: 0.72rem;
+      color: var(--text-dim);
+    }
+    .cell-null {
+      color: rgba(255,255,255,0.15);
+      font-style: italic;
+    }
+    .cell-time {
+      font-size: 0.78rem;
+      color: var(--text-dim);
+    }
+    .cell-error {
+      color: var(--red);
+      font-size: 0.78rem;
+    }
+
+    /* Status badges */
+    .badge {
+      display: inline-block;
+      font-size: 0.68rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    .badge--pending  { background: rgba(251, 191, 36, 0.15); color: var(--yellow); }
+    .badge--running  { background: rgba(96, 165, 250, 0.15); color: var(--blue); }
+    .badge--succeeded { background: rgba(52, 211, 153, 0.15); color: var(--green); }
+    .badge--failed   { background: rgba(248, 113, 113, 0.15); color: var(--red); }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 500;
+      border: none;
+      border-radius: 8px;
+      padding: 6px 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-ghost {
+      background: transparent;
+      color: var(--text-dim);
+      border: 1px solid var(--border);
+    }
+    .btn-ghost:hover {
+      color: var(--text);
+      border-color: rgba(255,255,255,0.2);
+    }
+    .btn-danger {
+      background: rgba(248,113,113,0.1);
+      color: var(--red);
+      border: 1px solid rgba(248,113,113,0.2);
+    }
+    .btn-danger:hover {
+      background: rgba(248,113,113,0.2);
+    }
+
+    /* Expandable row detail */
+    .row-detail {
+      display: none;
+      padding: 12px 14px;
+      background: rgba(0,0,0,0.2);
+      font-size: 0.8rem;
+    }
+    .row-detail.active { display: table-row; }
+    .row-detail td {
+      padding: 16px 14px;
+      white-space: normal;
+      max-width: none;
+    }
+    .detail-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .detail-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px;
+    }
+    .detail-item .dl { font-size: 0.68rem; text-transform: uppercase; color: var(--text-dim); letter-spacing: 0.06em; margin-bottom: 4px; }
+    .detail-item .dv { font-size: 0.82rem; word-break: break-all; }
+
+    /* Empty state */
+    .empty-state {
+      text-align: center;
+      padding: 48px 16px;
+      color: var(--text-dim);
+      font-size: 0.88rem;
+    }
+
+    /* Responsive */
+    @media (max-width: 768px) {
+      .container { padding: 16px; }
+      .detail-grid { grid-template-columns: 1fr; }
+      .stats-bar { gap: 8px; }
+    }
+
+    /* Animations */
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .table-card { animation: fadeIn 0.35s ease both; }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
+
+    /* JSON viewer */
+    .json-preview {
+      background: rgba(0,0,0,0.3);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      max-height: 300px;
+      overflow: auto;
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      font-size: 0.72rem;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      color: var(--text-dim);
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <div class="header">
+    <div class="header-left">
+      <h1>🗄 Database Viewer</h1>
+      <p>Inspect the meetings.db SQLite database</p>
+    </div>
+    <a href="/" class="back-link">← Back to Gist</a>
+  </div>
+
+  <div class="stats-bar" id="stats-bar"></div>
+
+  <div id="tables-container">
+    <div class="empty-state">Loading database…</div>
+  </div>
+</div>
+
+<script>
+const API = '';
+
+async function loadDB() {
+  try {
+    const resp = await fetch(`${API}/admin/db/api`);
+    const data = await resp.json();
+    renderStats(data);
+    renderTables(data.tables);
+  } catch (e) {
+    document.getElementById('tables-container').innerHTML =
+      `<div class="empty-state" style="color:var(--red)">Failed to load database: ${escHtml(e.message)}</div>`;
+  }
+}
+
+function escHtml(s) {
+  if (s == null) return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function renderStats(data) {
+  const bar = document.getElementById('stats-bar');
+  const counts = data.status_counts || {};
+  bar.innerHTML = `
+    <div class="stat-chip"><span class="dot dot-green"></span> Succeeded: ${counts.SUCCEEDED || 0}</div>
+    <div class="stat-chip"><span class="dot dot-blue"></span> Running: ${counts.RUNNING || 0}</div>
+    <div class="stat-chip"><span class="dot dot-yellow"></span> Pending: ${counts.PENDING || 0}</div>
+    <div class="stat-chip"><span class="dot dot-red"></span> Failed: ${counts.FAILED || 0}</div>
+    <div class="stat-chip">Total: ${data.total_rows || 0}</div>
+    <div class="stat-chip">DB: ${data.db_size || '—'}</div>
+  `;
+}
+
+function renderTables(tables) {
+  const container = document.getElementById('tables-container');
+  if (!tables || !tables.length) {
+    container.innerHTML = '<div class="empty-state">No tables found in database.</div>';
+    return;
+  }
+  container.innerHTML = tables.map(tbl => renderTable(tbl)).join('');
+}
+
+function renderTable(tbl) {
+  if (!tbl.rows.length) {
+    return `
+      <div class="table-card">
+        <div class="table-card-header">
+          <h2>📋 ${escHtml(tbl.name)} <span class="row-count">0 rows</span></h2>
+        </div>
+        <div class="empty-state">Table is empty.</div>
+      </div>`;
+  }
+
+  const cols = tbl.columns;
+  const headerHtml = cols.map(c => `<th title="${escHtml(c)}">${escHtml(c)}</th>`).join('');
+
+  const rowsHtml = tbl.rows.map((row, rowIdx) => {
+    const cellsHtml = cols.map(col => {
+      const val = row[col];
+      return `<td>${formatCell(col, val)}</td>`;
+    }).join('');
+
+    const detailHtml = cols.map(col => `
+      <div class="detail-item">
+        <div class="dl">${escHtml(col)}</div>
+        <div class="dv">${formatCellFull(col, row[col])}</div>
+      </div>
+    `).join('');
+
+    return `
+      <tr class="data-row" onclick="toggleDetail(${rowIdx}, '${escHtml(tbl.name)}')" style="cursor:pointer" title="Click to expand">
+        ${cellsHtml}
+      </tr>
+      <tr class="row-detail" id="detail-${escHtml(tbl.name)}-${rowIdx}">
+        <td colspan="${cols.length}">
+          <div class="detail-grid">${detailHtml}</div>
+        </td>
+      </tr>`;
+  }).join('');
+
+  return `
+    <div class="table-card">
+      <div class="table-card-header">
+        <h2>📋 ${escHtml(tbl.name)} <span class="row-count">${tbl.rows.length} rows</span></h2>
+        <div class="table-actions">
+          <button class="btn btn-ghost" onclick="event.stopPropagation(); loadDB()">↻ Refresh</button>
+        </div>
+      </div>
+      <div class="data-table-wrap">
+        <table class="data-table">
+          <thead><tr>${headerHtml}</tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
+function formatCell(col, val) {
+  if (val === null || val === undefined) return '<span class="cell-null">null</span>';
+  const s = String(val);
+
+  if (col === 'id') return `<span class="cell-id" title="${escHtml(s)}">${escHtml(s.slice(0, 8))}…</span>`;
+  if (col === 'status') {
+    const cls = `badge--${s.toLowerCase()}`;
+    return `<span class="badge ${cls}">${escHtml(s)}</span>`;
+  }
+  if (col.includes('path') || col.includes('dir')) return `<span class="cell-path" title="${escHtml(s)}">${escHtml(s.split('/').pop())}</span>`;
+  if (col.includes('_at')) return `<span class="cell-time">${formatTime(s)}</span>`;
+  if (col === 'error_message' && s) return `<span class="cell-error" title="${escHtml(s)}">${escHtml(s.slice(0, 40))}${s.length > 40 ? '…' : ''}</span>`;
+
+  return escHtml(s.length > 60 ? s.slice(0, 60) + '…' : s);
+}
+
+function formatCellFull(col, val) {
+  if (val === null || val === undefined) return '<span class="cell-null">null</span>';
+  return escHtml(String(val));
+}
+
+function formatTime(s) {
+  try {
+    const d = new Date(s);
+    if (isNaN(d)) return escHtml(s);
+    return d.toLocaleString();
+  } catch { return escHtml(s); }
+}
+
+function toggleDetail(rowIdx, tableName) {
+  const el = document.getElementById(`detail-${tableName}-${rowIdx}`);
+  if (el) el.classList.toggle('active');
+}
+
+// Load on page ready
+loadDB();
+// Auto-refresh every 10s
+setInterval(loadDB, 10000);
+</script>
+</body>
+</html>

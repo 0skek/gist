@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html class="dark" lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Gist — Obsidian Lens</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<script>
+  tailwind.config = {
+    darkMode: "class",
+    theme: {
+      extend: {
+        colors: {
+          "surface-container-lowest": "#000000",
+          "error-container": "#a70138",
+          "background": "#0c0e14",
+          "on-error": "#490013",
+          "surface-container": "#171921",
+          "primary": "#9fa7ff",
+          "on-primary": "#101b8b",
+          "primary-fixed": "#8d98ff",
+          "on-primary-fixed": "#000000",
+          "outline-variant": "#46484f",
+          "tertiary": "#c890ff",
+          "surface-tint": "#9fa7ff",
+          "tertiary-container": "#bc80f8",
+          "secondary": "#68fcbf",
+          "surface-dim": "#0c0e14",
+          "on-surface-variant": "#aaaab3",
+          "surface-container-highest": "#23262e",
+          "surface": "#0c0e14",
+          "primary-container": "#8d98ff",
+          "surface-container-low": "#11131a",
+          "surface-container-high": "#1d1f28",
+          "error": "#ff6e84",
+          "error-dim": "#d73357",
+          "surface-variant": "#23262e",
+          "surface-bright": "#292c35",
+          "tertiary-dim": "#be83fa",
+          "primary-dim": "#8a95ff",
+          "secondary-container": "#006c4b",
+          "outline": "#74757d",
+          "on-background": "#e7e7f0",
+          "on-surface": "#e7e7f0"
+        },
+        fontFamily: { "headline": ["Inter"], "body": ["Inter"], "label": ["Inter"] },
+        borderRadius: {"DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px"},
+      },
+    },
+  }
+</script>
+<style>
+  .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+  .glass-card {
+    background: rgba(255, 255, 255, 0.04);
+    backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .obsidian-glow { background: radial-gradient(circle at center, rgba(159, 167, 255, 0.08) 0%, transparent 70%); }
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #46484f; border-radius: 10px; }
+  ::-webkit-scrollbar-thumb:hover { background: #5a5c64; }
+  .speaker-accent-0 { border-left: 2px solid #9fa7ff; }
+  .speaker-accent-1 { border-left: 2px solid #68fcbf; }
+  .speaker-accent-2 { border-left: 2px solid #c890ff; }
+  .speaker-accent-3 { border-left: 2px solid #fbbf24; }
+  .speaker-accent-4 { border-left: 2px solid #ff6e84; }
+  .speaker-accent-5 { border-left: 2px solid #60a5fa; }
+  [x-cloak] { display: none !important; }
+</style>
+</head>
+<body class="bg-background text-on-background font-body selection:bg-primary/30 selection:text-primary antialiased min-h-screen">
+
+<!-- Top Navigation Bar -->
+<nav class="fixed top-0 w-full z-50 bg-[#0c0e14]/80 backdrop-blur-xl shadow-2xl shadow-black/50 flex justify-between items-center px-8 h-16 tracking-tight">
+  <div class="flex items-center gap-8">
+    <span class="text-xl font-bold tracking-tighter text-indigo-100 cursor-pointer" onclick="switchPage('upload')">✦ Gist</span>
+    <div class="hidden md:flex gap-6 items-center">
+      <a id="nav-upload" class="text-sm font-medium transition-colors cursor-pointer" onclick="switchPage('upload')">Upload</a>
+      <a id="nav-jobs" class="text-sm font-medium transition-colors cursor-pointer" onclick="switchPage('jobs')">Jobs</a>
+    </div>
+  </div>
+  <div class="flex items-center gap-4">
+    <div class="hidden lg:block relative">
+      <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-sm">search</span>
+      <input class="bg-surface-container-lowest border-none rounded-lg pl-10 pr-4 py-1.5 text-sm w-48 focus:ring-1 focus:ring-primary/50 text-on-surface" placeholder="Search jobs..." type="text"/>
+    </div>
+    <span class="material-symbols-outlined text-gray-400 hover:bg-white/5 p-2 rounded-full transition-all cursor-pointer">notifications</span>
+    <span class="material-symbols-outlined text-indigo-400 hover:bg-white/5 p-2 rounded-full transition-all cursor-pointer">account_circle</span>
+  </div>
+</nav>
+
+<!-- ═══════════════════  PAGE: UPLOAD  ═══════════════════ -->
+<div id="page-upload" class="pt-24 min-h-screen px-6 md:px-12 pb-12 relative overflow-hidden">
+  <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] obsidian-glow pointer-events-none -z-10"></div>
+  <div class="max-w-4xl mx-auto">
+    <header class="mb-12">
+      <span class="text-on-surface-variant text-sm font-bold tracking-[0.2em] uppercase mb-2 block">Curation Lab</span>
+      <h1 class="text-5xl md:text-6xl font-black text-on-background tracking-tight mb-4">Upload Video</h1>
+      <p class="text-on-surface-variant text-lg max-w-xl">Transform raw footage into curated intelligence. Drag your files into the obsidian lens to begin the synthesis.</p>
+    </header>
+
+    <!-- Upload Zone -->
+    <section class="glass-card rounded-[2rem] p-12 mb-8 relative group overflow-hidden" id="upload-zone">
+      <div class="absolute inset-0 bg-primary/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
+      <div class="relative flex flex-col items-center justify-center border-2 border-dashed border-white/10 group-hover:border-primary/40 rounded-[1.5rem] py-20 px-8 transition-all duration-500" id="drop-inner">
+        <div class="w-20 h-20 rounded-full bg-surface-container-highest flex items-center justify-center mb-6 shadow-2xl group-hover:scale-110 transition-transform duration-500">
+          <span class="material-symbols-outlined text-4xl text-primary" style="font-variation-settings: 'FILL' 1;">upload_file</span>
+        </div>
+        <h2 class="text-2xl font-bold text-on-background mb-2">Drop .mp4 files here</h2>
+        <p class="text-on-surface-variant mb-8 text-center max-w-xs">Optimized for meeting recordings. Your video stays 100% local.</p>
+        <label class="px-8 py-3 bg-white/5 hover:bg-white/10 text-on-background font-semibold rounded-full border border-white/10 transition-all active:scale-95 cursor-pointer">
+          Browse Files
+          <input type="file" id="file-input" accept=".mp4,video/mp4" class="hidden"/>
+        </label>
+      </div>
+    </section>
+
+    <!-- Upload Progress (hidden by default) -->
+    <section class="glass-card rounded-2xl p-6 mb-8 hidden" id="upload-progress-card">
+      <div class="flex justify-between items-end">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-lg bg-surface-container-highest flex items-center justify-center">
+            <span class="material-symbols-outlined text-secondary text-xl">movie</span>
+          </div>
+          <div>
+            <p class="text-sm font-bold text-on-background" id="upload-filename">file.mp4</p>
+            <p class="text-xs text-on-surface-variant" id="upload-meta">Uploading…</p>
+          </div>
+        </div>
+        <span class="text-2xl font-black text-primary tracking-tighter" id="upload-pct">0%</span>
+      </div>
+      <div class="h-2 w-full bg-surface-container-lowest rounded-full overflow-hidden mt-4">
+        <div class="h-full bg-gradient-to-r from-primary to-secondary rounded-full shadow-[0_0_15px_rgba(159,167,255,0.5)] transition-all duration-300" id="upload-bar" style="width:0%"></div>
+      </div>
+    </section>
+
+    <footer class="flex items-center justify-center gap-2 text-on-surface-variant py-4">
+      <span class="material-symbols-outlined text-sm" style="font-variation-settings: 'FILL' 1;">lock</span>
+      <span class="text-xs font-medium tracking-wide uppercase">Your video stays local</span>
+      <span class="mx-2 opacity-20">•</span>
+      <span class="text-xs font-medium tracking-wide uppercase">Private Processing</span>
+    </footer>
+  </div>
+</div>
+
+<!-- ═══════════════════  PAGE: JOBS DASHBOARD  ═══════════════════ -->
+<div id="page-jobs" class="pt-24 min-h-screen px-6 md:px-12 pb-12 relative overflow-hidden hidden">
+  <div class="absolute top-[-10%] right-[-5%] w-[500px] h-[500px] bg-primary/5 rounded-full blur-[120px] pointer-events-none"></div>
+  <div class="max-w-6xl mx-auto relative z-10">
+    <header class="mb-12">
+      <div class="flex justify-between items-end">
+        <div>
+          <span class="text-xs font-bold text-on-surface-variant uppercase tracking-[0.2em] mb-2 block">Processing Pipeline</span>
+          <h1 class="text-5xl font-extrabold tracking-tighter text-on-background">Jobs <span class="text-primary/50 italic">Dashboard</span></h1>
+        </div>
+        <div class="flex items-center gap-2 text-xs font-medium text-secondary/80 bg-secondary/5 px-3 py-1.5 rounded-full border border-secondary/20">
+          <span class="w-2 h-2 bg-secondary rounded-full animate-pulse"></span>
+          Auto-polling active
+        </div>
+      </div>
+    </header>
+
+    <!-- Stats Grid -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-6 mb-12" id="stats-grid">
+      <div class="glass-card p-6 rounded-xl flex flex-col justify-between h-32">
+        <p class="text-xs font-bold text-on-surface-variant uppercase tracking-widest">Active Jobs</p>
+        <p class="text-4xl font-black text-on-background tracking-tighter" id="stat-active">—</p>
+      </div>
+      <div class="glass-card p-6 rounded-xl flex flex-col justify-between h-32">
+        <p class="text-xs font-bold text-on-surface-variant uppercase tracking-widest">Completed</p>
+        <p class="text-4xl font-black text-on-background tracking-tighter" id="stat-completed">—</p>
+      </div>
+      <div class="glass-card p-6 rounded-xl flex flex-col justify-between h-32 border-l-4 border-error/50">
+        <p class="text-xs font-bold text-on-surface-variant uppercase tracking-widest">Failed</p>
+        <p class="text-4xl font-black text-on-background tracking-tighter text-error-dim" id="stat-failed">—</p>
+      </div>
+      <div class="glass-card p-6 rounded-xl flex flex-col justify-between h-32">
+        <p class="text-xs font-bold text-on-surface-variant uppercase tracking-widest">Queue</p>
+        <p class="text-4xl font-black text-on-background tracking-tighter" id="stat-queue">—</p>
+      </div>
+    </div>
+
+    <!-- Jobs Table -->
+    <section class="glass-card rounded-2xl overflow-hidden" id="jobs-table-section">
+      <div id="jobs-content">
+        <div class="p-12 text-center text-on-surface-variant">No jobs yet — upload a meeting to begin.</div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- ═══════════════════  PAGE: REPORT  ═══════════════════ -->
+<div id="page-report" class="pt-24 min-h-screen px-6 md:px-12 pb-20 relative overflow-hidden hidden">
+  <div class="max-w-6xl mx-auto relative z-10" id="report-root">
+    <div class="p-12 text-center text-on-surface-variant">Loading report…</div>
+  </div>
+</div>
+
+<script>
+const API = '';
+const SPEAKER_COLORS = ['#9fa7ff','#68fcbf','#c890ff','#fbbf24','#ff6e84','#60a5fa','#fb923c','#22d3ee','#a78bfa','#f472b6'];
+const speakerColorMap = {};
+let nextColorIdx = 0;
+let pollTimer = null;
+let currentPage = 'upload';
+
+// ── Helpers ──
+function esc(s) { return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+function fmtTime(sec) {
+  if (sec == null) return '—';
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = Math.floor(sec % 60);
+  if (h > 0) return `${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  return `${m}:${String(s).padStart(2,'0')}`;
+}
+
+function fmtDuration(sec) {
+  if (sec == null) return '—';
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = Math.floor(sec % 60);
+  if (h > 0) return `${h}H ${m}M ${s}S`;
+  return `${m} MIN ${s}S`;
+}
+
+function getSpeakerColor(speaker) {
+  if (!speaker) return SPEAKER_COLORS[0];
+  if (!speakerColorMap[speaker]) {
+    speakerColorMap[speaker] = SPEAKER_COLORS[nextColorIdx % SPEAKER_COLORS.length];
+    nextColorIdx++;
+  }
+  return speakerColorMap[speaker];
+}
+
+function getSpeakerAccentClass(speaker) {
+  const idx = Object.keys(speakerColorMap).indexOf(speaker);
+  return `speaker-accent-${Math.max(0, idx) % 6}`;
+}
+
+function getSpeakerInitials(name) {
+  if (!name) return '??';
+  return name.split(' ').map(w => w[0]).join('').substring(0,2).toUpperCase();
+}
+
+// ── Navigation ──
+function switchPage(page) {
+  currentPage = page;
+  document.getElementById('page-upload').classList.toggle('hidden', page !== 'upload');
+  document.getElementById('page-jobs').classList.toggle('hidden', page !== 'jobs');
+  document.getElementById('page-report').classList.toggle('hidden', page !== 'report');
+
+  document.getElementById('nav-upload').className = page === 'upload'
+    ? 'text-sm font-medium cursor-pointer text-primary border-b-2 border-primary pb-1'
+    : 'text-sm font-medium cursor-pointer text-gray-400 hover:text-gray-200 transition-colors';
+  document.getElementById('nav-jobs').className = page === 'jobs'
+    ? 'text-sm font-medium cursor-pointer text-primary border-b-2 border-primary pb-1'
+    : 'text-sm font-medium cursor-pointer text-gray-400 hover:text-gray-200 transition-colors';
+
+  if (page === 'jobs') refreshJobs();
+}
+
+// ── Upload ──
+const zone = document.getElementById('upload-zone');
+const fileInput = document.getElementById('file-input');
+
+zone.addEventListener('dragover', e => { e.preventDefault(); zone.querySelector('#drop-inner').classList.add('border-primary/60'); });
+zone.addEventListener('dragleave', () => zone.querySelector('#drop-inner').classList.remove('border-primary/60'));
+zone.addEventListener('drop', e => { e.preventDefault(); zone.querySelector('#drop-inner').classList.remove('border-primary/60'); if (e.dataTransfer.files[0]) uploadFile(e.dataTransfer.files[0]); });
+fileInput.addEventListener('change', () => { if (fileInput.files[0]) uploadFile(fileInput.files[0]); });
+
+function uploadFile(file) {
+  if (!file.name.toLowerCase().endsWith('.mp4')) { alert('Please select an .mp4 file.'); return; }
+
+  const card = document.getElementById('upload-progress-card');
+  card.classList.remove('hidden');
+  document.getElementById('upload-filename').textContent = file.name;
+  document.getElementById('upload-meta').textContent = `${(file.size / 1048576).toFixed(0)} MB • Uploading…`;
+  document.getElementById('upload-bar').style.width = '0%';
+  document.getElementById('upload-pct').textContent = '0%';
+
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', `${API}/api/jobs`);
+  xhr.upload.addEventListener('progress', e => {
+    if (e.lengthComputable) {
+      const pct = Math.round((e.loaded / e.total) * 100);
+      document.getElementById('upload-bar').style.width = pct + '%';
+      document.getElementById('upload-pct').textContent = pct + '%';
+    }
+  });
+  xhr.addEventListener('load', () => {
+    if (xhr.status >= 200 && xhr.status < 300) {
+      document.getElementById('upload-pct').textContent = '✓';
+      document.getElementById('upload-meta').textContent = 'Upload complete — switching to Jobs';
+      fileInput.value = '';
+      setTimeout(() => { card.classList.add('hidden'); switchPage('jobs'); }, 1500);
+    } else {
+      document.getElementById('upload-meta').textContent = `Upload failed (${xhr.status})`;
+      document.getElementById('upload-pct').textContent = '✗';
+    }
+  });
+  xhr.addEventListener('error', () => { document.getElementById('upload-meta').textContent = 'Network error'; });
+  const fd = new FormData(); fd.append('file', file); xhr.send(fd);
+}
+
+// ── Jobs ──
+async function refreshJobs() {
+  try {
+    const resp = await fetch(`${API}/api/jobs`);
+    const jobs = await resp.json();
+    renderJobStats(jobs);
+    renderJobsTable(jobs);
+    const hasActive = jobs.some(j => j.status === 'PENDING' || j.status === 'RUNNING');
+    if (hasActive && !pollTimer) pollTimer = setInterval(refreshJobs, 3000);
+    else if (!hasActive && pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  } catch(e) { console.error('Jobs fetch failed', e); }
+}
+
+function renderJobStats(jobs) {
+  const active = jobs.filter(j => j.status === 'RUNNING' || j.status === 'PENDING').length;
+  const done = jobs.filter(j => j.status === 'SUCCEEDED').length;
+  const failed = jobs.filter(j => j.status === 'FAILED').length;
+  document.getElementById('stat-active').textContent = String(active).padStart(2,'0');
+  document.getElementById('stat-completed').textContent = String(done).padStart(2,'0');
+  document.getElementById('stat-failed').textContent = String(failed).padStart(2,'0');
+  document.getElementById('stat-queue').textContent = active > 0 ? 'Active' : 'Idle';
+}
+
+function statusBadge(status) {
+  const map = {
+    SUCCEEDED: { bg: 'bg-secondary/10', text: 'text-secondary', border: 'border-secondary/20', dot: '' },
+    RUNNING:   { bg: 'bg-primary/10', text: 'text-primary', border: 'border-primary/20', dot: '<span class="w-1.5 h-1.5 bg-primary rounded-full animate-pulse"></span>' },
+    PENDING:   { bg: 'bg-tertiary/10', text: 'text-tertiary', border: 'border-tertiary/20', dot: '' },
+    FAILED:    { bg: 'bg-error/10', text: 'text-error', border: 'border-error/20', dot: '' },
+  };
+  const s = map[status] || map.PENDING;
+  return `<span class="flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold tracking-wider uppercase ${s.bg} ${s.text} border ${s.border}">${s.dot} ${esc(status)}</span>`;
+}
+
+function stageColor(status) {
+  if (status === 'SUCCEEDED') return 'text-secondary';
+  if (status === 'FAILED') return 'text-error-dim';
+  if (status === 'RUNNING') return 'text-primary';
+  return 'text-on-surface-variant';
+}
+
+function progressBar(job) {
+  const pct = job.progress_percent || 0;
+  let barColor = 'bg-primary';
+  let textColor = 'text-primary';
+  if (job.status === 'SUCCEEDED') { barColor = 'bg-secondary'; textColor = 'text-secondary'; }
+  if (job.status === 'FAILED') { barColor = 'bg-error'; textColor = 'text-error'; }
+  const glow = job.status === 'RUNNING' ? "shadow-[0_0_8px_rgba(159,167,255,0.5)]" : '';
+  return `
+    <div class="flex flex-col gap-2">
+      <div class="w-full bg-white/10 h-1.5 rounded-full overflow-hidden">
+        <div class="${barColor} h-full rounded-full ${glow}" style="width:${pct}%"></div>
+      </div>
+      <span class="text-[10px] font-bold ${textColor} text-right">${job.status === 'FAILED' ? 'Error' : pct + '%'}</span>
+    </div>`;
+}
+
+function renderJobsTable(jobs) {
+  const container = document.getElementById('jobs-content');
+  if (!jobs.length) {
+    container.innerHTML = '<div class="p-12 text-center text-on-surface-variant">No jobs yet — upload a meeting to begin.</div>';
+    return;
+  }
+  const rows = jobs.map(j => {
+    const icon = j.status === 'FAILED' ? 'error' : 'movie';
+    const iconColor = j.status === 'FAILED' ? 'text-error/70' : 'text-primary/70';
+    const actions = j.status === 'SUCCEEDED'
+      ? `<button class="bg-primary/10 hover:bg-primary/20 text-primary px-4 py-1.5 rounded text-xs font-bold transition-all" onclick="event.stopPropagation(); viewReport('${j.job_id}')">View Report</button>`
+      : '';
+    return `
+    <tr class="group hover:bg-white/[0.02] transition-colors">
+      <td class="px-8 py-6">
+        <div class="flex items-center gap-4">
+          <div class="w-10 h-10 rounded-lg bg-surface-container-highest flex items-center justify-center">
+            <span class="material-symbols-outlined ${iconColor}">${icon}</span>
+          </div>
+          <div>
+            <p class="text-sm font-bold text-on-background tracking-tight">${esc(j.original_filename || '—')}</p>
+          </div>
+        </div>
+      </td>
+      <td class="px-6 py-6"><div class="flex justify-center">${statusBadge(j.status)}</div></td>
+      <td class="px-6 py-6"><code class="text-[11px] font-mono ${stageColor(j.status)} px-2 py-1 bg-white/5 rounded">${esc(j.stage || '—')}</code></td>
+      <td class="px-6 py-6 min-w-[180px]">${progressBar(j)}</td>
+      <td class="px-8 py-6 text-right">
+        <div class="flex items-center justify-end gap-3 opacity-0 group-hover:opacity-100 transition-opacity">
+          ${actions}
+          <button class="p-1.5 text-on-surface-variant hover:text-error transition-colors" onclick="event.stopPropagation(); deleteJob('${j.job_id}')">
+            <span class="material-symbols-outlined text-lg">delete</span>
+          </button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+
+  container.innerHTML = `
+    <div class="overflow-x-auto">
+      <table class="w-full text-left border-collapse">
+        <thead>
+          <tr class="bg-white/5">
+            <th class="px-8 py-5 text-[11px] font-black uppercase tracking-[0.15em] text-on-surface-variant">Filename</th>
+            <th class="px-6 py-5 text-[11px] font-black uppercase tracking-[0.15em] text-on-surface-variant text-center">Status</th>
+            <th class="px-6 py-5 text-[11px] font-black uppercase tracking-[0.15em] text-on-surface-variant">Stage</th>
+            <th class="px-6 py-5 text-[11px] font-black uppercase tracking-[0.15em] text-on-surface-variant">Progress</th>
+            <th class="px-8 py-5 text-[11px] font-black uppercase tracking-[0.15em] text-on-surface-variant text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-white/5">${rows}</tbody>
+      </table>
+    </div>`;
+}
+
+async function deleteJob(jobId) {
+  try { await fetch(`${API}/api/jobs/${jobId}`, { method: 'DELETE' }); refreshJobs(); }
+  catch(e) { console.error('Delete failed', e); }
+}
+
+// ── Report ──
+async function viewReport(jobId) {
+  switchPage('report');
+  const root = document.getElementById('report-root');
+  root.innerHTML = '<div class="p-12 text-center text-on-surface-variant text-lg">Loading report…</div>';
+  try {
+    const resp = await fetch(`${API}/api/jobs/${jobId}/report`);
+    if (!resp.ok) throw new Error(`${resp.status}`);
+    const r = await resp.json();
+    // Reset speaker colors for this report
+    Object.keys(speakerColorMap).forEach(k => delete speakerColorMap[k]);
+    nextColorIdx = 0;
+    // Pre-assign colors
+    (r.participants || []).forEach(p => getSpeakerColor(p));
+    renderReport(r, root);
+  } catch(e) {
+    root.innerHTML = `<div class="p-12 text-center text-error text-lg">Failed to load report: ${esc(e.message)}</div>`;
+  }
+}
+
+function renderReport(r, root) {
+  // ── Header ──
+  const participantAvatars = (r.participants || []).map((p, i) => {
+    const color = getSpeakerColor(p);
+    return `<div class="w-8 h-8 rounded-full border-2 border-background flex items-center justify-center text-[10px] font-bold" style="background:${color}20; color:${color}">${getSpeakerInitials(p)}</div>`;
+  }).join('');
+
+  // ── Topic Timeline ──
+  const topicItems = (r.topic_timeline || []).map((t, i) => `
+    <div class="relative pl-8 group">
+      <div class="absolute left-0 top-1.5 w-2 h-2 rounded-full ${i===0 ? 'bg-primary ring-4 ring-primary/20' : 'bg-outline-variant'}"></div>
+      <span class="${i===0 ? 'text-primary' : 'text-on-surface-variant'} font-mono text-xs font-bold block mb-1">${fmtTime(t.time_sec)}</span>
+      <h4 class="text-on-background font-bold text-lg group-hover:text-primary transition-colors">${esc(t.topic || '')}</h4>
+      ${t.speaker ? `<p class="text-on-surface-variant text-sm mt-1">${esc(t.speaker)}</p>` : ''}
+    </div>`
+  ).join('');
+
+  // ── Unresolved Questions ──
+  const unresolvedItems = (r.unresolved_questions || []).map(q => `
+    <li class="group cursor-help">
+      <p class="text-on-background font-medium leading-relaxed italic">"${esc(q.question || q.text || '')}"</p>
+      <span class="text-[10px] text-on-surface-variant uppercase tracking-widest mt-2 block opacity-0 group-hover:opacity-100 transition-opacity">
+        ${q.speaker ? `Directed to: ${esc(q.speaker)}` : ''}
+      </span>
+    </li>`
+  ).join('');
+
+  // ── Action Items table ──
+  const actionRows = (r.action_items || []).map(a => {
+    const color = getSpeakerColor(a.speaker || a.owner || '');
+    return `
+    <tr class="group hover:bg-white/5 transition-colors">
+      <td class="px-8 py-6 font-mono text-xs text-primary">${fmtTime(a.time_sec)}</td>
+      <td class="px-4 py-6">
+        <div class="flex items-center space-x-2">
+          <div class="w-6 h-6 rounded-full border text-[10px] flex items-center justify-center font-bold" style="background:${color}20; border-color:${color}50; color:${color}">${getSpeakerInitials(a.owner || a.speaker || '')}</div>
+          <span class="text-sm font-medium">${esc((a.owner || a.speaker || '').split(' ')[0])}</span>
+        </div>
+      </td>
+      <td class="px-4 py-6 text-sm text-on-background leading-relaxed">${esc(a.text || '')}</td>
+      <td class="px-8 py-6 text-right">
+        ${a.evidence ? `<span class="text-xs text-on-surface-variant italic hidden lg:inline">"${esc(a.evidence.substring(0,60))}…"</span>` : ''}
+      </td>
+    </tr>`;
+  }).join('');
+
+  // ── Decisions ──
+  const decisionItems = (r.decisions || []).map(d => {
+    const color = getSpeakerColor(d.speaker || '');
+    return `
+    <div class="flex items-start space-x-6 p-6 rounded-2xl bg-secondary/5 border border-secondary/10 group hover:border-secondary/30 transition-all">
+      <div class="mt-1 flex-shrink-0"><span class="material-symbols-outlined text-secondary" style="font-variation-settings: 'FILL' 1;">check_circle</span></div>
+      <div class="flex-1">
+        <h5 class="text-on-background font-bold mb-2">${esc(d.text || '')}</h5>
+        ${d.evidence ? `<p class="text-sm text-on-surface-variant leading-relaxed italic">"${esc(d.evidence)}"</p>` : ''}
+        <div class="mt-3 flex items-center space-x-3">
+          <span class="text-[10px] font-bold tracking-widest uppercase px-2 py-0.5 rounded" style="background:${color}15; color:${color}">${esc(d.speaker || '')}</span>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+
+  // ── Full Transcript ──
+  let transcriptHtml = '';
+  if (r.full_transcript && r.full_transcript.length) {
+    // Stats
+    let totalWords = 0, uncertainCount = 0, confSum = 0;
+    r.full_transcript.forEach(l => {
+      if (l.words) {
+        totalWords += l.words.length;
+        l.words.forEach(w => { confSum += (w.confidence||1); if ((w.confidence||1) < 0.5) uncertainCount++; });
+      }
+    });
+    const avgConf = totalWords > 0 ? Math.round((confSum / totalWords) * 100) : 0;
+    const highPct = Math.max(0, Math.min(100, avgConf));
+    const medPct = Math.max(0, Math.min(100-highPct, 100-highPct > 5 ? 15 : 100-highPct));
+    const lowPct = Math.max(0, 100 - highPct - medPct);
+
+    // Transcript lines
+    const transcriptLines = r.full_transcript.map((l, i, arr) => {
+      const prevSpeaker = i > 0 ? arr[i-1].speaker : null;
+      const isChange = l.speaker !== prevSpeaker;
+      const color = getSpeakerColor(l.speaker);
+      const accentClass = getSpeakerAccentClass(l.speaker);
+
+      let textHtml;
+      if (l.words && l.words.length) {
+        textHtml = l.words.map(w => {
+          const conf = w.confidence != null ? w.confidence : 1;
+          const confPct = Math.round(conf * 100);
+          if (conf < 0.5) {
+            return `<span class="cursor-pointer hover:bg-error/20 transition-all rounded px-0.5 border-b border-error/50 group/w relative" title="${confPct}% Confidence">${esc(w.word)}<span class="absolute -top-8 left-0 bg-surface-container-highest text-[10px] px-2 py-1 rounded opacity-0 group-hover/w:opacity-100 transition-opacity whitespace-nowrap z-10">${confPct}% Low Confidence</span></span>`;
+          }
+          return `<span class="cursor-pointer hover:bg-secondary/20 transition-all rounded px-0.5 group/w relative">${esc(w.word)}${conf < 0.9 ? `<span class="absolute -top-8 left-0 bg-surface-container-highest text-[10px] px-2 py-1 rounded opacity-0 group-hover/w:opacity-100 transition-opacity whitespace-nowrap z-10">${confPct}%</span>` : ''}</span>`;
+        }).join(' ');
+      } else {
+        textHtml = esc(l.text || '');
+      }
+
+      return `
+      <div class="flex ${accentClass} pl-8 ${i > 0 ? '' : ''}">
+        <div class="w-24 flex-shrink-0">
+          ${isChange ? `<span class="font-mono text-xs font-bold block" style="color:${color}">${fmtTime(l.time_sec)}</span>` : `<span class="font-mono text-xs text-on-surface-variant/50 block">${fmtTime(l.time_sec)}</span>`}
+        </div>
+        <div class="flex-1">
+          ${isChange ? `<span class="text-[10px] font-black tracking-[0.2em] uppercase mb-3 block" style="color:${color}">${esc(l.speaker || '')}</span>` : ''}
+          <p class="text-lg leading-relaxed text-on-background font-light">${textHtml}</p>
+        </div>
+      </div>`;
+    }).join('');
+
+    transcriptHtml = `
+    <section class="mt-16">
+      <div class="glass-card rounded-[32px] overflow-hidden">
+        <div class="p-10 border-b border-white/5 bg-surface-container-low/30">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-8">
+            <div>
+              <h3 class="text-3xl font-extrabold tracking-tighter mb-2">Full Transcript</h3>
+              <div class="flex items-center space-x-4 text-[10px] font-bold tracking-widest text-on-surface-variant uppercase">
+                ${totalWords > 0 ? `<span>${totalWords.toLocaleString()} Words</span><span class="w-1 h-1 bg-outline-variant rounded-full"></span><span>Avg. Confidence: ${avgConf}%</span>` : ''}
+                ${uncertainCount > 0 ? `<span class="w-1 h-1 bg-outline-variant rounded-full"></span><span class="text-error">${uncertainCount} Uncertain</span>` : ''}
+              </div>
+            </div>
+            ${totalWords > 0 ? `
+            <div class="w-full md:w-64">
+              <div class="flex justify-between text-[10px] font-bold tracking-widest text-on-surface-variant uppercase mb-2"><span>Confidence Legend</span></div>
+              <div class="h-2 w-full bg-surface-container-highest rounded-full overflow-hidden flex">
+                <div class="h-full bg-secondary" style="width:${highPct}%" title="High Confidence (90%+)"></div>
+                <div class="h-full bg-primary" style="width:${medPct}%" title="Medium Confidence (70-90%)"></div>
+                <div class="h-full bg-error" style="width:${lowPct}%" title="Low Confidence (<70%)"></div>
+              </div>
+            </div>` : ''}
+          </div>
+        </div>
+        <div class="p-10 space-y-10">${transcriptLines}</div>
+      </div>
+    </section>`;
+  }
+
+  // ── Assemble Page ──
+  root.innerHTML = `
+    <!-- Back button -->
+    <button onclick="switchPage('jobs')" class="flex items-center gap-2 text-on-surface-variant hover:text-primary mb-8 text-sm font-medium transition-colors">
+      <span class="material-symbols-outlined text-lg">arrow_back</span> Back to Jobs
+    </button>
+
+    <!-- Hero Header -->
+    <section class="mb-16">
+      <div class="flex justify-between items-end mb-8">
+        <div class="max-w-3xl">
+          <span class="text-primary font-label text-xs tracking-[0.3em] uppercase mb-4 block">Editorial Intelligence Report</span>
+          <h1 class="text-5xl md:text-6xl font-extrabold tracking-tighter text-on-background mb-6 leading-none">${esc(r.meeting_title || 'Meeting Report')}</h1>
+          <div class="flex items-center space-x-6 text-on-surface-variant flex-wrap gap-y-3">
+            <div class="flex items-center space-x-2">
+              <span class="material-symbols-outlined text-sm">schedule</span>
+              <span class="text-sm font-medium tracking-wide">${fmtDuration(r.duration_sec)}</span>
+            </div>
+            <div class="h-4 w-px bg-outline-variant"></div>
+            <div class="flex -space-x-2">${participantAvatars}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Briefing -->
+      ${r.one_paragraph_summary ? `
+      <div class="glass-card p-8 rounded-3xl relative overflow-hidden">
+        <div class="absolute top-0 right-0 w-64 h-64 bg-primary/5 rounded-full blur-[100px] pointer-events-none"></div>
+        <h3 class="text-on-surface-variant text-[10px] font-black tracking-[0.2em] uppercase mb-4">The Briefing</h3>
+        <p class="text-xl md:text-2xl font-light leading-relaxed text-on-background max-w-5xl italic">"${esc(r.one_paragraph_summary)}"</p>
+      </div>` : ''}
+    </section>
+
+    <!-- Bento Grid -->
+    <div class="grid grid-cols-12 gap-8">
+      <!-- Left Column: Timeline + Unresolved -->
+      <div class="col-span-12 lg:col-span-4 space-y-8">
+        ${topicItems.length ? `
+        <div class="glass-card p-8 rounded-3xl">
+          <h3 class="text-on-surface-variant text-[10px] font-black tracking-[0.2em] uppercase mb-8">Topic Timeline</h3>
+          <div class="space-y-10 relative">
+            <div class="absolute left-[3px] top-2 bottom-2 w-[1px] bg-outline-variant/30"></div>
+            ${topicItems}
+          </div>
+        </div>` : ''}
+
+        ${unresolvedItems.length ? `
+        <div class="glass-card p-8 rounded-3xl border-l-4 border-error/50">
+          <h3 class="text-error text-[10px] font-black tracking-[0.2em] uppercase mb-6 flex items-center">
+            <span class="material-symbols-outlined text-sm mr-2">help</span> Unresolved Questions
+          </h3>
+          <ul class="space-y-6">${unresolvedItems}</ul>
+        </div>` : ''}
+      </div>
+
+      <!-- Right Column: Action Items + Decisions -->
+      <div class="col-span-12 lg:col-span-8 space-y-8">
+        ${actionRows ? `
+        <div class="glass-card rounded-3xl overflow-hidden">
+          <div class="p-8 border-b border-white/5">
+            <h3 class="text-on-surface-variant text-[10px] font-black tracking-[0.2em] uppercase">Action Items (${(r.action_items||[]).length})</h3>
+          </div>
+          <table class="w-full text-left">
+            <thead>
+              <tr class="bg-surface-container-low/50">
+                <th class="px-8 py-4 text-[10px] font-black tracking-widest uppercase text-on-surface-variant">Time</th>
+                <th class="px-4 py-4 text-[10px] font-black tracking-widest uppercase text-on-surface-variant">Owner</th>
+                <th class="px-4 py-4 text-[10px] font-black tracking-widest uppercase text-on-surface-variant">Task</th>
+                <th class="px-8 py-4 text-[10px] font-black tracking-widest uppercase text-on-surface-variant text-right">Evidence</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-white/5">${actionRows}</tbody>
+          </table>
+        </div>` : ''}
+
+        ${decisionItems ? `
+        <div class="glass-card p-8 rounded-3xl">
+          <h3 class="text-on-surface-variant text-[10px] font-black tracking-[0.2em] uppercase mb-8">Key Decisions (${(r.decisions||[]).length})</h3>
+          <div class="space-y-6">${decisionItems}</div>
+        </div>` : ''}
+      </div>
+    </div>
+
+    <!-- Full Transcript -->
+    ${transcriptHtml}
+  `;
+}
+
+// ── Init ──
+refreshJobs();
+setInterval(refreshJobs, 10000);
+switchPage('upload');
+</script>
+</body>
+</html>

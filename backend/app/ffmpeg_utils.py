@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 import re
 import subprocess
@@ -105,22 +106,68 @@ def extract_audio_and_keyframes(input_video_path: str, *, frames_dir: str) -> Pr
     # Extract audio to 16kHz mono WAV for Whisper/diarization.
     audio_out = os.path.join(os.path.dirname(frames_dir), "artifacts", "audio.wav")
     os.makedirs(os.path.dirname(audio_out), exist_ok=True)
-    _run(
-        [
-            settings.ffmpeg_bin,
-            "-y",
-            "-i",
-            input_video_path,
-            "-vn",
-            "-ac",
-            "1",
-            "-ar",
-            "16000",
-            "-c:a",
-            "pcm_s16le",
-            audio_out,
-        ]
-    )
+
+    # Check if video has an audio stream.
+    has_audio = _has_audio_stream(input_video_path)
+    if has_audio:
+        _run(
+            [
+                settings.ffmpeg_bin,
+                "-y",
+                "-i",
+                input_video_path,
+                "-vn",
+                "-ac",
+                "1",
+                "-ar",
+                "16000",
+                "-c:a",
+                "pcm_s16le",
+                audio_out,
+            ]
+        )
+    else:
+        # Generate a silent WAV so the rest of the pipeline can proceed.
+        _run(
+            [
+                settings.ffmpeg_bin,
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                f"anullsrc=r=16000:cl=mono",
+                "-t",
+                str(duration_sec),
+                "-c:a",
+                "pcm_s16le",
+                audio_out,
+            ]
+        )
+
+    logger = logging.getLogger(__name__)
+    logger.info(f"ffmpeg_utils extraction complete. audio extracted={has_audio}, keyframes={len(keyframes)}, duration={duration_sec}")
 
     return PreprocessOutput(duration_sec=duration_sec, keyframes=keyframes)
+
+
+def _has_audio_stream(video_path: str) -> bool:
+    """Check if a video file contains at least one audio stream."""
+    try:
+        proc = _run(
+            [
+                settings.ffprobe_bin,
+                "-v",
+                "error",
+                "-select_streams",
+                "a",
+                "-show_entries",
+                "stream=codec_type",
+                "-of",
+                "csv=p=0",
+                video_path,
+            ]
+        )
+        return bool(proc.stdout.strip())
+    except Exception:
+        return False
 
