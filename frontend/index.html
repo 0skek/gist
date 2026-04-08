@@ -201,12 +201,13 @@
 </div>
 
 <script>
-const API = '';
+const API = window.location.origin;
 const SPEAKER_COLORS = ['#9fa7ff','#68fcbf','#c890ff','#fbbf24','#ff6e84','#60a5fa','#fb923c','#22d3ee','#a78bfa','#f472b6'];
 const speakerColorMap = {};
 let nextColorIdx = 0;
 let pollTimer = null;
 let currentPage = 'upload';
+const GENERIC_SPEAKER_RE = /^(Speaker\s+\d+|SPEAKER_\d+)$/i;
 
 // ── Helpers ──
 function esc(s) { return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -241,6 +242,19 @@ function getSpeakerColor(speaker) {
 function getSpeakerAccentClass(speaker) {
   const idx = Object.keys(speakerColorMap).indexOf(speaker);
   return `speaker-accent-${Math.max(0, idx) % 6}`;
+}
+
+function isGenericSpeakerLabel(speaker) {
+  return GENERIC_SPEAKER_RE.test((speaker || '').trim());
+}
+
+function getSpeakerDisplayLabel(speaker) {
+  const clean = (speaker || '').trim();
+  return clean || 'Unknown speaker';
+}
+
+function getSpeakerConfidenceLabel(speaker) {
+  return isGenericSpeakerLabel(speaker) ? 'speaker label' : 'confirmed name';
 }
 
 function getSpeakerInitials(name) {
@@ -312,6 +326,7 @@ function uploadFile(file) {
 async function refreshJobs() {
   try {
     const resp = await fetch(`${API}/api/jobs`);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const jobs = await resp.json();
     renderJobStats(jobs);
     renderJobsTable(jobs);
@@ -439,26 +454,56 @@ async function viewReport(jobId) {
     nextColorIdx = 0;
     // Pre-assign colors
     (r.participants || []).forEach(p => getSpeakerColor(p));
-    renderReport(r, root);
+    renderReport(r, root, jobId);
   } catch(e) {
     root.innerHTML = `<div class="p-12 text-center text-error text-lg">Failed to load report: ${esc(e.message)}</div>`;
   }
 }
 
-function renderReport(r, root) {
+function seekReportVideo(timeSec, shouldPlay = true) {
+  const video = document.getElementById('report-video');
+  if (!video) return;
+  const t = Number(timeSec);
+  if (!Number.isFinite(t)) return;
+  video.currentTime = Math.max(0, t);
+  if (shouldPlay) {
+    const p = video.play();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  }
+}
+
+function renderReport(r, root, jobId) {
   // ── Header ──
   const participantAvatars = (r.participants || []).map((p, i) => {
     const color = getSpeakerColor(p);
-    return `<div class="w-8 h-8 rounded-full border-2 border-background flex items-center justify-center text-[10px] font-bold" style="background:${color}20; color:${color}">${getSpeakerInitials(p)}</div>`;
+    const label = getSpeakerDisplayLabel(p);
+    const confidenceLabel = getSpeakerConfidenceLabel(p);
+    return `<div class="group relative w-8 h-8 rounded-full border-2 border-background flex items-center justify-center text-[10px] font-bold" style="background:${color}20; color:${color}" title="${esc(label)} (${esc(confidenceLabel)})">${getSpeakerInitials(label)}<span class="pointer-events-none absolute -bottom-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-surface-container-highest px-2 py-1 text-[10px] font-medium text-on-surface-variant opacity-0 shadow-lg transition-opacity group-hover:opacity-100">${esc(label)}</span></div>`;
   }).join('');
+
+  const executiveSummary = r.executive_summary || r.one_paragraph_summary || '';
+
+  // ── Key Takeaways ──
+  const takeawayItems = (r.key_takeaways || []).map((item, i) => `
+    <li class="flex items-start gap-3">
+      <span class="mt-1.5 h-2 w-2 rounded-full ${i === 0 ? 'bg-primary' : 'bg-secondary'}"></span>
+      <span class="text-on-background leading-relaxed">${esc(item)}</span>
+    </li>`).join('');
+
+  // ── Risks ──
+  const riskItems = (r.risks || []).map((item) => `
+    <li class="flex items-start gap-3">
+      <span class="mt-1.5 material-symbols-outlined text-error text-sm" style="font-variation-settings: 'FILL' 1;">warning</span>
+      <span class="text-on-background leading-relaxed">${esc(item)}</span>
+    </li>`).join('');
 
   // ── Topic Timeline ──
   const topicItems = (r.topic_timeline || []).map((t, i) => `
-    <div class="relative pl-8 group">
+    <div class="relative pl-8 group cursor-pointer" onclick="seekReportVideo(${Number(t.time_sec || 0)}, true)">
       <div class="absolute left-0 top-1.5 w-2 h-2 rounded-full ${i===0 ? 'bg-primary ring-4 ring-primary/20' : 'bg-outline-variant'}"></div>
-      <span class="${i===0 ? 'text-primary' : 'text-on-surface-variant'} font-mono text-xs font-bold block mb-1">${fmtTime(t.time_sec)}</span>
+      <span class="${i===0 ? 'text-primary' : 'text-on-surface-variant'} font-mono text-xs font-bold block mb-1">${fmtTime(t.time_sec)} · Jump</span>
       <h4 class="text-on-background font-bold text-lg group-hover:text-primary transition-colors">${esc(t.topic || '')}</h4>
-      ${t.speaker ? `<p class="text-on-surface-variant text-sm mt-1">${esc(t.speaker)}</p>` : ''}
+      ${t.speaker ? `<p class="text-on-surface-variant text-sm mt-1 flex items-center gap-2 flex-wrap"><span class="text-[10px] uppercase tracking-widest px-2 py-0.5 rounded-full ${isGenericSpeakerLabel(t.speaker) ? 'bg-outline-variant/30 text-on-surface-variant' : 'bg-secondary/10 text-secondary'}">${esc(getSpeakerDisplayLabel(t.speaker))}</span><span class="text-[10px] uppercase tracking-widest ${isGenericSpeakerLabel(t.speaker) ? 'text-on-surface-variant/70' : 'text-secondary/80'}">${esc(getSpeakerConfidenceLabel(t.speaker))}</span></p>` : ''}
     </div>`
   ).join('');
 
@@ -474,14 +519,20 @@ function renderReport(r, root) {
 
   // ── Action Items table ──
   const actionRows = (r.action_items || []).map(a => {
-    const color = getSpeakerColor(a.speaker || a.owner || '');
+    const actor = a.owner || a.speaker || '';
+    const color = getSpeakerColor(actor);
+    const actorLabel = getSpeakerDisplayLabel(actor);
+    const actorConfidence = getSpeakerConfidenceLabel(actor);
     return `
     <tr class="group hover:bg-white/5 transition-colors">
-      <td class="px-8 py-6 font-mono text-xs text-primary">${fmtTime(a.time_sec)}</td>
+      <td class="px-8 py-6 font-mono text-xs text-primary"><button class="hover:underline" onclick="seekReportVideo(${Number(a.time_sec || 0)}, true)">${fmtTime(a.time_sec)}</button></td>
       <td class="px-4 py-6">
         <div class="flex items-center space-x-2">
-          <div class="w-6 h-6 rounded-full border text-[10px] flex items-center justify-center font-bold" style="background:${color}20; border-color:${color}50; color:${color}">${getSpeakerInitials(a.owner || a.speaker || '')}</div>
-          <span class="text-sm font-medium">${esc((a.owner || a.speaker || '').split(' ')[0])}</span>
+          <div class="w-6 h-6 rounded-full border text-[10px] flex items-center justify-center font-bold" style="background:${color}20; border-color:${color}50; color:${color}" title="${esc(actorLabel)}">${getSpeakerInitials(actorLabel)}</div>
+          <div class="min-w-0">
+            <div class="text-sm font-medium leading-tight">${esc(actorLabel)}</div>
+            <div class="text-[10px] uppercase tracking-widest text-on-surface-variant/70 leading-tight">${esc(actorConfidence)}</div>
+          </div>
         </div>
       </td>
       <td class="px-4 py-6 text-sm text-on-background leading-relaxed">${esc(a.text || '')}</td>
@@ -494,6 +545,8 @@ function renderReport(r, root) {
   // ── Decisions ──
   const decisionItems = (r.decisions || []).map(d => {
     const color = getSpeakerColor(d.speaker || '');
+    const speakerLabel = getSpeakerDisplayLabel(d.speaker || '');
+    const speakerConfidence = getSpeakerConfidenceLabel(d.speaker || '');
     return `
     <div class="flex items-start space-x-6 p-6 rounded-2xl bg-secondary/5 border border-secondary/10 group hover:border-secondary/30 transition-all">
       <div class="mt-1 flex-shrink-0"><span class="material-symbols-outlined text-secondary" style="font-variation-settings: 'FILL' 1;">check_circle</span></div>
@@ -501,7 +554,8 @@ function renderReport(r, root) {
         <h5 class="text-on-background font-bold mb-2">${esc(d.text || '')}</h5>
         ${d.evidence ? `<p class="text-sm text-on-surface-variant leading-relaxed italic">"${esc(d.evidence)}"</p>` : ''}
         <div class="mt-3 flex items-center space-x-3">
-          <span class="text-[10px] font-bold tracking-widest uppercase px-2 py-0.5 rounded" style="background:${color}15; color:${color}">${esc(d.speaker || '')}</span>
+          <span class="text-[10px] font-bold tracking-widest uppercase px-2 py-0.5 rounded" style="background:${color}15; color:${color}">${esc(speakerLabel)}</span>
+          <span class="text-[10px] tracking-widest uppercase text-on-surface-variant/70">${esc(speakerConfidence)}</span>
         </div>
       </div>
     </div>`;
@@ -547,10 +601,10 @@ function renderReport(r, root) {
       return `
       <div class="flex ${accentClass} pl-8 ${i > 0 ? '' : ''}">
         <div class="w-24 flex-shrink-0">
-          ${isChange ? `<span class="font-mono text-xs font-bold block" style="color:${color}">${fmtTime(l.time_sec)}</span>` : `<span class="font-mono text-xs text-on-surface-variant/50 block">${fmtTime(l.time_sec)}</span>`}
+          ${isChange ? `<button onclick="seekReportVideo(${Number(l.time_sec || 0)}, true)" class="font-mono text-xs font-bold block hover:underline" style="color:${color}">${fmtTime(l.time_sec)}</button>` : `<button onclick="seekReportVideo(${Number(l.time_sec || 0)}, true)" class="font-mono text-xs text-on-surface-variant/50 block hover:text-primary hover:underline">${fmtTime(l.time_sec)}</button>`}
         </div>
         <div class="flex-1">
-          ${isChange ? `<span class="text-[10px] font-black tracking-[0.2em] uppercase mb-3 block" style="color:${color}">${esc(l.speaker || '')}</span>` : ''}
+          ${isChange ? `<div class="mb-3 flex items-center gap-2 flex-wrap"><span class="text-[10px] font-black tracking-[0.2em] uppercase block" style="color:${color}">${esc(getSpeakerDisplayLabel(l.speaker || ''))}</span><span class="text-[10px] uppercase tracking-widest ${isGenericSpeakerLabel(l.speaker || '') ? 'text-on-surface-variant/70' : 'text-secondary'}">${esc(getSpeakerConfidenceLabel(l.speaker || ''))}</span></div>` : ''}
           <p class="text-lg leading-relaxed text-on-background font-light">${textHtml}</p>
         </div>
       </div>`;
@@ -584,6 +638,19 @@ function renderReport(r, root) {
     </section>`;
   }
 
+  const videoHtml = `
+    <section class="mb-10">
+      <div class="glass-card rounded-3xl overflow-hidden">
+        <div class="px-6 py-4 border-b border-white/5 flex items-center justify-between gap-4">
+          <h3 class="text-on-background text-sm font-bold tracking-wide">Meeting Video</h3>
+          <p class="text-[11px] text-on-surface-variant uppercase tracking-widest">Click timeline timestamps to jump & play</p>
+        </div>
+        <div class="bg-black">
+          <video id="report-video" class="w-full max-h-[520px]" controls preload="metadata" src="${API}/api/jobs/${esc(jobId)}/video"></video>
+        </div>
+      </div>
+    </section>`;
+
   // ── Assemble Page ──
   root.innerHTML = `
     <!-- Back button -->
@@ -605,8 +672,15 @@ function renderReport(r, root) {
             <div class="h-4 w-px bg-outline-variant"></div>
             <div class="flex -space-x-2">${participantAvatars}</div>
           </div>
+          <p class="mt-4 text-xs uppercase tracking-[0.2em] text-on-surface-variant/80">Speaker labels stay generic unless a name is explicitly confirmed in the transcript.</p>
         </div>
       </div>
+
+      ${executiveSummary ? `
+      <div class="glass-card p-6 rounded-3xl mb-8 border border-primary/15">
+        <h3 class="text-primary text-[10px] font-black tracking-[0.2em] uppercase mb-3">Executive Summary</h3>
+        <p class="text-lg md:text-xl font-light leading-relaxed text-on-background">${esc(executiveSummary)}</p>
+      </div>` : ''}
 
       <!-- Briefing -->
       ${r.one_paragraph_summary ? `
@@ -617,10 +691,20 @@ function renderReport(r, root) {
       </div>` : ''}
     </section>
 
+    ${videoHtml}
+
     <!-- Bento Grid -->
     <div class="grid grid-cols-12 gap-8">
       <!-- Left Column: Timeline + Unresolved -->
       <div class="col-span-12 lg:col-span-4 space-y-8">
+        ${takeawayItems ? `
+        <div class="glass-card p-8 rounded-3xl border-l-4 border-primary/50">
+          <h3 class="text-primary text-[10px] font-black tracking-[0.2em] uppercase mb-6 flex items-center">
+            <span class="material-symbols-outlined text-sm mr-2">insights</span> Key Takeaways
+          </h3>
+          <ul class="space-y-4">${takeawayItems}</ul>
+        </div>` : ''}
+
         ${topicItems.length ? `
         <div class="glass-card p-8 rounded-3xl">
           <h3 class="text-on-surface-variant text-[10px] font-black tracking-[0.2em] uppercase mb-8">Topic Timeline</h3>
@@ -636,6 +720,14 @@ function renderReport(r, root) {
             <span class="material-symbols-outlined text-sm mr-2">help</span> Unresolved Questions
           </h3>
           <ul class="space-y-6">${unresolvedItems}</ul>
+        </div>` : ''}
+
+        ${riskItems ? `
+        <div class="glass-card p-8 rounded-3xl border-l-4 border-yellow-400/50">
+          <h3 class="text-yellow-300 text-[10px] font-black tracking-[0.2em] uppercase mb-6 flex items-center">
+            <span class="material-symbols-outlined text-sm mr-2">priority_high</span> Risks & Watchouts
+          </h3>
+          <ul class="space-y-4">${riskItems}</ul>
         </div>` : ''}
       </div>
 

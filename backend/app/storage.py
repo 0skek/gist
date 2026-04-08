@@ -49,6 +49,10 @@ def path_for_screen_timeline(job_id: str) -> str:
     return os.path.join(job_paths(job_id).artifacts_dir, "screen_timeline.json")
 
 
+def path_for_screen_texts(job_id: str) -> str:
+    return os.path.join(job_paths(job_id).artifacts_dir, "screen_texts.json")
+
+
 def path_for_report(job_id: str) -> str:
     return os.path.join(job_paths(job_id).artifacts_dir, "report.json")
 

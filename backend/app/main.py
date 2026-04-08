@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import logging
 import os
 import shutil
 import uuid
@@ -8,29 +10,45 @@ from typing import Any, List
 
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import desc
 
-from .celery_app import celery_app
+from .config import settings
 from .db import SessionLocal, Job, init_db
+from .job_logs import append_job_log, read_job_logs
+from .processing import process_job
 from .schemas import JobCreateResponse, JobStatusResponse
 from .storage import job_paths
-from .processing import process_job
 
 _FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
+_logger = logging.getLogger(__name__)
+
+
+def _build_cors_settings() -> dict[str, Any]:
+    return {
+        "allow_origins": list(settings.cors_origins),
+        "allow_credentials": True,
+        "allow_methods": ["*"],
+        "allow_headers": ["*"],
+    }
+
+
+def _require_admin_access() -> None:
+    if not settings.enable_admin_db:
+        raise HTTPException(status_code=404, detail="Not found")
+
+
+def _read_json_file(path: str) -> Any:
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
 
 
 def create_app() -> FastAPI:
     init_db()
     app = FastAPI(title="Local Meeting Intelligence", version="0.1.0")
 
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
+    app.add_middleware(CORSMiddleware, **_build_cors_settings())
 
     from starlette.middleware.base import BaseHTTPMiddleware
     from starlette.requests import Request as StarletteRequest
@@ -47,7 +65,9 @@ def create_app() -> FastAPI:
 
     @app.post("/api/jobs", response_model=JobCreateResponse)
     async def create_job(file: UploadFile = File(...)) -> JobCreateResponse:
-        if not file.filename or not file.filename.lower().endswith(".mp4"):
+        filename = file.filename or ""
+        content_type = (file.content_type or "").lower()
+        if not filename.lower().endswith(".mp4") and content_type not in {"video/mp4", "application/mp4"}:
             raise HTTPException(status_code=400, detail="Please upload an .mp4 file.")
 
         job_id = str(uuid.uuid4())
@@ -60,22 +80,49 @@ def create_app() -> FastAPI:
                 status="PENDING",
                 stage="upload",
                 progress_percent=0,
-                original_filename=file.filename,
+                original_filename=filename,
                 artifact_dir=paths.job_dir,
             )
             db.add(job)
             db.commit()
+        except Exception:
+            db.rollback()
+            raise
         finally:
             db.close()
+
+        append_job_log(job_id, "Upload accepted", status="PENDING", stage="upload", progress_percent=0)
 
         # Save upload (quality-first: store raw input deterministically).
         dst = paths.input_video_path
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        with open(dst, "wb") as out_f:
-            shutil.copyfileobj(file.file, out_f)
+        try:
+            with open(dst, "wb") as out_f:
+                shutil.copyfileobj(file.file, out_f)
+            append_job_log(job_id, "Upload persisted to storage", status="PENDING", stage="upload", progress_percent=0)
+        except Exception:
+            shutil.rmtree(paths.job_dir, ignore_errors=True)
+            raise
+        finally:
+            file.file.close()
 
         # Enqueue async processing.
-        process_job.delay(job_id)
+        try:
+            process_job.delay(job_id)
+            append_job_log(job_id, "Job enqueued", status="PENDING", stage="queued", progress_percent=0)
+        except Exception as exc:
+            _logger.error("Failed to enqueue job %s: %s", job_id, exc, exc_info=True)
+            append_job_log(job_id, f"Failed to enqueue job: {str(exc)}", level="ERROR", status="FAILED", stage="failed", progress_percent=100)
+            db = SessionLocal()
+            try:
+                job = db.get(Job, job_id)
+                if job is not None:
+                    db.delete(job)
+                    db.commit()
+            finally:
+                db.close()
+            shutil.rmtree(paths.job_dir, ignore_errors=True)
+            raise HTTPException(status_code=503, detail="Job queue is unavailable. Please try again.")
         return JobCreateResponse(job_id=job_id)
 
     @app.get("/api/jobs", response_model=List[JobStatusResponse])
@@ -115,6 +162,19 @@ def create_app() -> FastAPI:
         finally:
             db.close()
 
+    @app.get("/api/jobs/{job_id}/logs")
+    def get_job_logs(job_id: str, limit: int = 300) -> Any:
+        db = SessionLocal()
+        try:
+            job = db.get(Job, job_id)
+            if not job:
+                raise HTTPException(status_code=404, detail="Job not found")
+            safe_limit = max(1, min(int(limit), 1000))
+            logs = read_job_logs(job_id, limit=safe_limit)
+            return {"job_id": job_id, "logs": logs}
+        finally:
+            db.close()
+
     @app.get("/api/jobs/{job_id}/report")
     def get_report(job_id: str) -> Any:
         db = SessionLocal()
@@ -124,10 +184,21 @@ def create_app() -> FastAPI:
                 raise HTTPException(status_code=404, detail="Job not found")
             if not job.report_json_path or not os.path.exists(job.report_json_path):
                 raise HTTPException(status_code=404, detail="Report not ready")
-            import json
+            return _read_json_file(job.report_json_path)
+        finally:
+            db.close()
 
-            with open(job.report_json_path, "r", encoding="utf-8") as f:
-                return json.load(f)
+    @app.get("/api/jobs/{job_id}/video")
+    def get_video(job_id: str):
+        db = SessionLocal()
+        try:
+            job = db.get(Job, job_id)
+            if not job:
+                raise HTTPException(status_code=404, detail="Job not found")
+            video_path = job_paths(job_id).input_video_path
+            if not os.path.exists(video_path):
+                raise HTTPException(status_code=404, detail="Video not found")
+            return FileResponse(video_path, media_type="video/mp4")
         finally:
             db.close()
 
@@ -152,6 +223,7 @@ def create_app() -> FastAPI:
     @app.get("/admin/db/api")
     def admin_db_api() -> Any:
         """Return all tables, rows, and stats from the SQLite database."""
+        _require_admin_access()
         import sqlite3
         from .config import settings as _settings
         db_path = os.path.abspath(os.path.join(_settings.storage_root, "meetings.db"))
@@ -184,8 +256,8 @@ def create_app() -> FastAPI:
                 col_cursor = conn.execute(f"PRAGMA table_info('{tname}')")
                 columns = [row["name"] for row in col_cursor.fetchall()]
 
-                # Get all rows
-                row_cursor = conn.execute(f"SELECT * FROM '{tname}' ORDER BY rowid DESC")
+                # Keep admin responses bounded even when the DB grows.
+                row_cursor = conn.execute(f'SELECT * FROM "{tname}" ORDER BY rowid DESC LIMIT 200')
                 rows = [dict(row) for row in row_cursor.fetchall()]
                 total_rows += len(rows)
 
@@ -209,7 +281,7 @@ def create_app() -> FastAPI:
     @app.get("/admin/db")
     def admin_db_page():
         """Serve the database viewer HTML page."""
-        from fastapi.responses import FileResponse
+        _require_admin_access()
         html_path = _FRONTEND_DIR / "db.html"
         if not html_path.exists():
             raise HTTPException(status_code=404, detail="DB viewer page not found")

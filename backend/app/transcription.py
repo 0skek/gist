@@ -3,8 +3,6 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 
-from faster_whisper import WhisperModel
-
 from .config import settings
 
 
@@ -40,6 +38,13 @@ _INITIAL_PROMPT = (
 
 def transcribe(audio_wav_path: str) -> TranscriptionResult:
     logger = logging.getLogger(__name__)
+    try:
+        from faster_whisper import WhisperModel
+    except Exception as exc:
+        raise RuntimeError(
+            "faster-whisper is unavailable or misconfigured. Check the Python environment and FFmpeg shared libraries."
+        ) from exc
+
     device = "cuda" if settings.whisper_compute_type == "float16" else "cpu"
     try:
         model = WhisperModel(

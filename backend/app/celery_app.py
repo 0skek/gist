@@ -1,19 +1,13 @@
 from __future__ import annotations
 
-import os
-from pathlib import Path
-
 from celery import Celery
-from dotenv import load_dotenv
 
-# Load .env from project root (two levels up from this file).
-_env_path = Path(__file__).resolve().parents[2] / ".env"
-load_dotenv(_env_path)
+from .config import settings
 
 
 def _build_celery() -> Celery:
-    broker_url = os.environ["CELERY_BROKER_URL"]
-    backend_url = os.environ["CELERY_RESULT_BACKEND"]
+    broker_url = settings.celery_broker_url
+    backend_url = settings.celery_result_backend
 
     app = Celery("meeting_intelligence", broker=broker_url, backend=backend_url)
     app.conf.update(

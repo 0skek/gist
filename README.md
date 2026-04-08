@@ -80,6 +80,11 @@ export PYTHONPATH=$PYTHONPATH:.
 uvicorn backend.app.main:app --host 0.0.0.0 --port 8000
 ```
 
+Or start the full stack from the project root:
+```bash
+./start
+```
+
 ### 4. Ensure Ollama is Ready
 ```bash
 ollama run mistral:7b

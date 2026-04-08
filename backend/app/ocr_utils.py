@@ -6,7 +6,7 @@ import re
 from collections import Counter
 from difflib import SequenceMatcher
 
-import easyocr
+from .config import settings
 
 # Initialize reader once lazily
 _reader = None
@@ -14,8 +14,31 @@ _reader = None
 def _get_reader() -> easyocr.Reader:
     global _reader
     if _reader is None:
-        # Use CPU to avoid competing for GPU memory with Whisper/LLM
-        _reader = easyocr.Reader(['en'], gpu=False)
+        logger = logging.getLogger(__name__)
+        try:
+            import easyocr
+            import torch
+        except Exception as exc:
+            raise RuntimeError(
+                "easyocr is unavailable or misconfigured. Check the Python environment and OpenCV/PyTorch dependencies."
+            ) from exc
+
+        cuda_available = bool(torch.cuda.is_available())
+        should_use_gpu = bool(settings.ocr_use_gpu and cuda_available)
+
+        if settings.ocr_use_gpu and not cuda_available:
+            logger.warning("OCR_USE_GPU is enabled but CUDA is unavailable; falling back to CPU OCR.")
+
+        try:
+            _reader = easyocr.Reader(["en"], gpu=should_use_gpu)
+            logger.info("EasyOCR initialized with %s", "GPU" if should_use_gpu else "CPU")
+        except Exception as exc:
+            if should_use_gpu:
+                logger.warning("EasyOCR GPU initialization failed (%s). Falling back to CPU.", exc)
+                _reader = easyocr.Reader(["en"], gpu=False)
+                logger.info("EasyOCR initialized with CPU fallback")
+            else:
+                raise
     return _reader
 
 
