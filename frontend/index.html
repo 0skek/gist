@@ -465,11 +465,24 @@ function seekReportVideo(timeSec, shouldPlay = true) {
   if (!video) return;
   const t = Number(timeSec);
   if (!Number.isFinite(t)) return;
-  video.currentTime = Math.max(0, t);
-  if (shouldPlay) {
-    const p = video.play();
-    if (p && typeof p.catch === 'function') p.catch(() => {});
+  const targetTime = Math.max(0, t);
+  const videoCard = document.getElementById('report-video-card');
+  if (videoCard) {
+    videoCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+  const applySeek = () => {
+    video.currentTime = targetTime;
+    if (shouldPlay) {
+      const p = video.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    }
+  };
+  if (video.readyState < 1) {
+    video.addEventListener('loadedmetadata', applySeek, { once: true });
+    video.load();
+    return;
+  }
+  applySeek();
 }
 
 function renderReport(r, root, jobId) {
@@ -640,13 +653,13 @@ function renderReport(r, root, jobId) {
 
   const videoHtml = `
     <section class="mb-10">
-      <div class="glass-card rounded-3xl overflow-hidden">
+      <div id="report-video-card" class="glass-card rounded-3xl overflow-hidden">
         <div class="px-6 py-4 border-b border-white/5 flex items-center justify-between gap-4">
           <h3 class="text-on-background text-sm font-bold tracking-wide">Meeting Video</h3>
           <p class="text-[11px] text-on-surface-variant uppercase tracking-widest">Click timeline timestamps to jump & play</p>
         </div>
         <div class="bg-black">
-          <video id="report-video" class="w-full max-h-[520px]" controls preload="metadata" src="${API}/api/jobs/${esc(jobId)}/video"></video>
+          <video id="report-video" class="w-full max-h-[520px]" controls preload="metadata" playsinline src="${API}/api/jobs/${esc(jobId)}/video"></video>
         </div>
       </div>
     </section>`;
