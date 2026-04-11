@@ -200,6 +200,140 @@ def _derive_executive_summary(report: dict) -> str | None:
     return " | ".join(pieces)
 
 
+def _summarize_topic_text(text: str | None) -> str | None:
+    cleaned = _normalize_string_field(text)
+    if not cleaned:
+        return None
+
+    cleaned = re.sub(r"^(?:so|well|okay|cool|right|alright|anyway)[, ]+", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.split(r"(?<=[.!?])\s+", cleaned, maxsplit=1)[0].strip()
+    topic = _truncate_text(cleaned, limit=96)
+    if not topic:
+        return None
+    return topic
+
+
+def _topic_label_from_transcript_line(line: dict) -> str | None:
+    text = _normalize_string_field(line.get("text"))
+    if not text:
+        return None
+
+    text = re.sub(r"\s+", " ", text).strip()
+    text = re.sub(r"^(?:so|well|okay|cool|right|alright|anyway)[, ]+", "", text, flags=re.IGNORECASE)
+
+    first_sentence = re.split(r"(?<=[.!?])\s+", text, maxsplit=1)[0].strip()
+    if len(first_sentence) > 96:
+        first_sentence = first_sentence[:95].rstrip() + "…"
+    if first_sentence:
+        return first_sentence
+
+    speaker = _normalize_string_field(line.get("speaker"))
+    if speaker:
+        return f"{speaker} discussion"
+    return None
+
+
+def _derive_topic_timeline(report: dict) -> list[dict]:
+    existing = _normalize_report_items(report.get("topic_timeline"), text_keys=("topic",))
+    transcript = [line for line in _ensure_list(report.get("full_transcript")) if isinstance(line, dict)]
+    if not transcript:
+        return existing
+
+    duration_sec = _normalize_timestamp(report.get("duration_sec"))
+    if duration_sec is None or duration_sec <= 0:
+        duration_sec = max(
+            (float(line.get("time_sec", 0.0)) for line in transcript if isinstance(line.get("time_sec"), (int, float))),
+            default=0.0,
+        )
+    if duration_sec <= 0:
+        return existing
+
+    max_existing_time = max(
+        (float(item.get("time_sec", 0.0)) for item in existing if isinstance(item.get("time_sec"), (int, float))),
+        default=0.0,
+    )
+    duration_coverage = max_existing_time / duration_sec if duration_sec else 0.0
+
+    # If the existing timeline already reaches late in the meeting and has
+    # enough points, keep it as-is.
+    if len(existing) >= 6 and duration_coverage >= 0.85:
+        return existing[:12]
+
+    target_count = max(6, min(12, int(round(duration_sec / 180.0)) + 1))
+    transcript_times = [float(line.get("time_sec", 0.0)) for line in transcript if isinstance(line.get("time_sec"), (int, float))]
+    if not transcript_times:
+        return existing[:12]
+
+    synthetic: list[dict] = []
+    seen_topic_text: set[str] = set()
+
+    for index in range(target_count):
+        target_time = round(duration_sec * index / max(1, target_count - 1), 1)
+        pos = bisect_left(transcript_times, target_time)
+        if pos <= 0:
+            candidate_idx = 0
+        elif pos >= len(transcript):
+            candidate_idx = len(transcript) - 1
+        else:
+            left_idx = pos - 1
+            right_idx = pos
+            left_time = float(transcript[left_idx].get("time_sec", 0.0))
+            right_time = float(transcript[right_idx].get("time_sec", 0.0))
+            candidate_idx = left_idx if abs(left_time - target_time) <= abs(right_time - target_time) else right_idx
+
+        candidate = transcript[candidate_idx]
+        topic = _topic_label_from_transcript_line(candidate)
+        if not topic:
+            continue
+
+        topic_key = topic.lower()
+        if topic_key in seen_topic_text:
+            continue
+
+        speaker = _normalize_string_field(candidate.get("speaker"))
+        entry: dict[str, Any] = {"time_sec": target_time, "topic": topic}
+        if speaker:
+            entry["speaker"] = speaker
+        synthetic.append(entry)
+        seen_topic_text.add(topic_key)
+
+    # Merge existing high-quality points with synthetic coverage points, then
+    # re-sort and de-dup by time/topic.
+    merged: list[dict] = []
+    seen_pairs: set[tuple[float, str]] = set()
+    for item in existing + synthetic:
+        topic = _normalize_string_field(item.get("topic"))
+        time_value = _normalize_timestamp(item.get("time_sec"))
+        if not topic or time_value is None:
+            continue
+        pair = (time_value, topic.lower())
+        if pair in seen_pairs:
+            continue
+        seen_pairs.add(pair)
+        entry: dict[str, Any] = {"time_sec": time_value, "topic": topic}
+        speaker = _normalize_string_field(item.get("speaker"))
+        if speaker:
+            entry["speaker"] = speaker
+        merged.append(entry)
+
+    merged.sort(key=lambda row: row.get("time_sec", 0.0))
+
+    # Ensure the final point lands at the end of the meeting when possible.
+    if merged and merged[-1].get("time_sec", 0.0) < duration_sec * 0.9:
+        tail_candidate = transcript[-1]
+        tail_topic = _topic_label_from_transcript_line(tail_candidate)
+        if tail_topic:
+            tail_time = round(duration_sec, 1)
+            tail_speaker = _normalize_string_field(tail_candidate.get("speaker"))
+            tail_entry: dict[str, Any] = {"time_sec": tail_time, "topic": tail_topic}
+            if tail_speaker:
+                tail_entry["speaker"] = tail_speaker
+            merged.append(tail_entry)
+            merged.sort(key=lambda row: row.get("time_sec", 0.0))
+
+    return merged[:12]
+
+
 def _clean_candidate_name(text: str) -> str:
     text = re.sub(r"\s+", " ", (text or "").strip())
     text = text.strip(".,:;!?()[]{}\"'")
@@ -958,7 +1092,7 @@ def _finalize_report_quality(report: dict) -> dict:
     """Add derived fields and enforce consistent high-signal output."""
     report["participants"] = _unique_in_order(_strip_empty_strings([str(p).strip() for p in _ensure_list(report.get("participants"))]))
 
-    report["topic_timeline"] = _dedupe_dicts_by_text(_normalize_report_items(report.get("topic_timeline"), text_keys=("topic",)), text_keys=("topic",))
+    report["topic_timeline"] = _derive_topic_timeline(report)
     report["action_items"] = _dedupe_dicts_by_text(_normalize_report_items(report.get("action_items"), text_keys=("text",)), text_keys=("text",))
     report["decisions"] = _dedupe_dicts_by_text(_normalize_report_items(report.get("decisions"), text_keys=("text",)), text_keys=("text",))
     report["unresolved_questions"] = _dedupe_dicts_by_text(_normalize_report_items(report.get("unresolved_questions"), text_keys=("question",)), text_keys=("question",))

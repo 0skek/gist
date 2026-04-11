@@ -17,6 +17,7 @@ from sqlalchemy import desc
 from .config import settings
 from .db import SessionLocal, Job, init_db
 from .job_logs import append_job_log, read_job_logs
+from .local_llm import _derive_topic_timeline
 from .processing import process_job
 from .schemas import JobCreateResponse, JobStatusResponse
 from .storage import job_paths
@@ -184,7 +185,10 @@ def create_app() -> FastAPI:
                 raise HTTPException(status_code=404, detail="Job not found")
             if not job.report_json_path or not os.path.exists(job.report_json_path):
                 raise HTTPException(status_code=404, detail="Report not ready")
-            return _read_json_file(job.report_json_path)
+            report = _read_json_file(job.report_json_path)
+            if isinstance(report, dict):
+                report["topic_timeline"] = _derive_topic_timeline(report)
+            return report
         finally:
             db.close()
 

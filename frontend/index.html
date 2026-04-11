@@ -230,6 +230,68 @@ function fmtDuration(sec) {
   return `${m} MIN ${s}S`;
 }
 
+function normalizeTopicTimeline(report) {
+  const existing = Array.isArray(report?.topic_timeline) ? report.topic_timeline.filter(Boolean) : [];
+  const duration = Number(report?.duration_sec || 0);
+  const transcript = Array.isArray(report?.full_transcript) ? report.full_transcript.filter(Boolean) : [];
+
+  const maxExisting = existing.reduce((acc, item) => {
+    const t = Number(item?.time_sec);
+    return Number.isFinite(t) ? Math.max(acc, t) : acc;
+  }, 0);
+
+  const hasGoodCoverage = duration > 0 && existing.length >= 6 && maxExisting >= duration * 0.85;
+  if (hasGoodCoverage || transcript.length === 0) return existing;
+
+  const targetCount = Math.max(6, Math.min(12, Math.round(duration / 180) + 1));
+  const times = transcript.map(line => Number(line?.time_sec)).filter(Number.isFinite);
+  if (times.length === 0) return existing;
+
+  function topicFromLine(line) {
+    const raw = String(line?.text || '').replace(/\s+/g, ' ').trim();
+    if (!raw) return null;
+    const trimmed = raw.replace(/^(so|well|okay|cool|right|alright|anyway)[, ]+/i, '');
+    const sentence = trimmed.split(/(?<=[.!?])\s+/)[0]?.trim() || trimmed;
+    return sentence.length > 96 ? `${sentence.slice(0, 95).trim()}…` : sentence;
+  }
+
+  const synthetic = [];
+  const seen = new Set();
+  for (let i = 0; i < targetCount; i++) {
+    const target = duration > 0 ? (duration * i) / Math.max(1, targetCount - 1) : times[Math.min(i, times.length - 1)];
+    let idx = 0;
+    while (idx < times.length && times[idx] < target) idx++;
+    const chosen = idx <= 0 ? 0 : (idx >= times.length ? times.length - 1 : (Math.abs(times[idx - 1] - target) <= Math.abs(times[idx] - target) ? idx - 1 : idx));
+    const line = transcript[chosen] || transcript[0];
+    const topic = topicFromLine(line);
+    if (!topic) continue;
+    const key = topic.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    synthetic.push({
+      time_sec: Number.isFinite(target) ? Number(target.toFixed(1)) : Number(line?.time_sec || 0),
+      topic,
+      speaker: line?.speaker || undefined,
+    });
+  }
+
+  const merged = [...existing, ...synthetic]
+    .filter(item => Number.isFinite(Number(item?.time_sec)) && String(item?.topic || '').trim())
+    .sort((a, b) => Number(a.time_sec) - Number(b.time_sec));
+
+  const uniq = [];
+  const seenPair = new Set();
+  for (const item of merged) {
+    const t = Number(item.time_sec).toFixed(1);
+    const topic = String(item.topic).trim();
+    const key = `${t}|${topic.toLowerCase()}`;
+    if (seenPair.has(key)) continue;
+    seenPair.add(key);
+    uniq.push(item);
+  }
+  return uniq.slice(0, 12);
+}
+
 function getSpeakerColor(speaker) {
   if (!speaker) return SPEAKER_COLORS[0];
   if (!speakerColorMap[speaker]) {
@@ -486,6 +548,7 @@ function seekReportVideo(timeSec, shouldPlay = true) {
 }
 
 function renderReport(r, root, jobId) {
+  r.topic_timeline = normalizeTopicTimeline(r);
   // ── Header ──
   const participantAvatars = (r.participants || []).map((p, i) => {
     const color = getSpeakerColor(p);
